@@ -189,6 +189,15 @@ test('personal data and unusable values are dropped', async () => {
   }
 });
 
+test('an emoji is never cut in half, because the server could not read the order then', async () => {
+  now = START;
+  const visitor = newVisitor();
+  const long = (n) => encodeURIComponent('a'.repeat(n) + '🍓');
+  const page = await openPage(visitor, `/?mk=k7m2qd&utm_content=${long(119)}&utm_term=${long(118)}`);
+  const { attribution } = await page.order();
+  assert.deepEqual([attribution.content, attribution.term], ['a'.repeat(119), 'a'.repeat(118) + '🍓']);
+});
+
 test('blocked or damaged storage never stops an order', async () => {
   now = START;
   const blocked = newVisitor({ broken: true });

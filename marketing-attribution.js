@@ -19,7 +19,8 @@ const ONCE_PER_VISIT = ['visit', 'product', 'cart'];
 const LOOKS_PERSONAL = /@|%40|^(?:\+?62|0)8\d{7,11}$/i;
 
 const cleanText = (value) => {
-  const text = String(value ?? '').replace(/[\u0000-\u001f\u007f<>"'`\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+  // Cut between characters: half an emoji at the end would make the whole order unreadable for the server.
+  const text = String(value ?? '').replace(/[\u0000-\u001f\u007f<>"'`\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120).replace(/[\ud800-\udbff]$/, '');
   return LOOKS_PERSONAL.test(text) ? '' : text;
 };
 
