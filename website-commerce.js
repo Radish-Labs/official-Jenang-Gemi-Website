@@ -1,3 +1,5 @@
+import { orderAttribution, reportMarketing } from './marketing-attribution.js';
+
 const CATALOG_URL = 'https://admin.jenanggemi.com/api/jenang-gemi-store/?action=catalog';
 const ORDER_URL = 'https://admin.jenanggemi.com/api/jenang-gemi-website-orders/';
 
@@ -65,6 +67,8 @@ export const createJenangGemiWebsiteOrder = async ({ catalog, items, customer, i
     if (!catalogItem) throw new Error(`${item.name || 'Product'} ${item.flavor || ''} ${item.qtyLabel || ''} is not available from the live catalog.`);
     return { item_key: catalogItem.item_key, sku: catalogItem.sku, quantity: Number(item.quantity || 1) };
   });
+  // Goes in the body, never as a header: Executive's CORS list has no room for another header.
+  const attribution = orderAttribution();
   const response = await fetch(ORDER_URL, {
     method: 'POST',
     credentials: 'omit',
@@ -74,9 +78,11 @@ export const createJenangGemiWebsiteOrder = async ({ catalog, items, customer, i
       idempotency_key: idempotencyKey,
       customer: { name: customer.fullName, address: customer.address },
       items: resolvedItems,
+      ...(attribution ? { attribution } : {}),
     }),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || !payload.order?.order_id) throw new Error(payload.error || 'Unable to create the Jenang Gemi order.');
+  reportMarketing('checkout');
   return payload.order;
 };

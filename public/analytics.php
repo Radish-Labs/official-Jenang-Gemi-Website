@@ -38,6 +38,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Tells our own pages where Marketing counts visits. While MARKETING_URL is not set there is no such header.
+    if (is_file(__DIR__ . '/marketing/settings.php')) {
+        require_once __DIR__ . '/marketing/settings.php';
+        if (mk_is_on()) header('X-Marketing-Collect: ' . mk_collect_url());
+    }
+
     $payload = json_decode(file_get_contents('php://input') ?: '', true);
     if (!is_array($payload)) {
         analyticsJsonResponse(['error' => 'Invalid JSON payload.'], 400);

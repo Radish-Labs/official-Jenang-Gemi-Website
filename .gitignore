@@ -15,3 +15,7 @@ dist-ssr/
 *.sw?
 analytics-storage/
 public/analytics-data/*.json
+
+# Setting and copies of the Marketing pages, see docs/MARKETING-INTEGRATION.md
+marketing-config.php
+.marketing-cache/

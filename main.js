@@ -1,4 +1,5 @@
-import { createCheckoutKey, createJenangGemiWebsiteOrder, loadJenangGemiCatalog, matchJenangGemiCatalogItem } from './website-commerce.js?v=2';
+import { captureAttribution, readMarketingCollector, reportMarketing, startMarketingVisit } from './marketing-attribution.js';
+import { createCheckoutKey, createJenangGemiWebsiteOrder, loadJenangGemiCatalog, matchJenangGemiCatalogItem } from './website-commerce.js?v=3';
 
 const buburQuizImage = new URL('./Media/Reseller Jenang Gemi Images (3).png', import.meta.url).href;
 const jamuQuizImage = new URL('./Media/Reseller Jenang Gemi Images (4).png', import.meta.url).href;
@@ -220,6 +221,7 @@ const detectWebsiteSource = () => {
 
 const initWebsiteAnalytics = () => {
   if (document.querySelector('[data-landing-page]')) return;
+  if (document.body.dataset.marketingPreview === '1') return;
   const currentPath = window.location.pathname.toLowerCase();
   const currentHost = window.location.hostname.replace(/^www\./, '').toLowerCase();
   if (currentPath.startsWith('/admin') || currentPath.startsWith('/dashboard') || currentHost === 'admin.jenanggemi.com') return;
@@ -257,7 +259,7 @@ const initWebsiteAnalytics = () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       keepalive: true
-    }).catch(() => {});
+    }).then(readMarketingCollector).catch(() => {});
   };
 
   const trackElapsedTime = (force = false) => {
@@ -277,6 +279,8 @@ const initWebsiteAnalytics = () => {
 };
 
 document.addEventListener('DOMContentLoaded', () => {
+  captureAttribution();
+  startMarketingVisit();
   initWebsiteAnalytics();
   // --- Cart System ---
   let cart = JSON.parse(localStorage.getItem('gemi_cart_v10')) || [];
@@ -373,6 +377,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.checkout-v9').forEach((checkoutButton) => {
     checkoutButton.addEventListener('click', () => {
       if (cart.length === 0) return;
+      reportMarketing('cart');
       openCheckoutAddressModal({
         onSubmit: async ({ fullName, address }) => {
           const popup = window.open('', '_blank');
@@ -394,6 +399,7 @@ document.addEventListener('DOMContentLoaded', () => {
           } catch (_) {
             // Keep WhatsApp checkout available when the order service or its price setup is unavailable.
           }
+          if (!websiteOrderId) reportMarketing('handoff');
           let msg = 'Halo Admin Jenang Gemi, pemesanan baru saya:\n\n';
           if (websiteOrderId) msg += `*Order ID:* ${websiteOrderId}\n\n`;
           let subtotal = 0;
@@ -1384,6 +1390,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // --- Flavor & Pack Selection (Product Pages) ---
   const flavorOpts = document.querySelectorAll('.opt-chip');
   const productAddButton = document.querySelector('.p-add-v9');
+  if (productAddButton) reportMarketing('product');
   const syncMainProductCatalog = () => {
     if (commerceCatalog.length === 0) {
       packRows.forEach((row) => {
@@ -1484,6 +1491,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderV9Cart();
     updateV9Count();
     toggleSidebar(true);
+    reportMarketing('cart');
   });
 
   loadJenangGemiCatalog()
@@ -1720,6 +1728,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderV9Cart();
     updateV9Count();
     toggleSidebar(true);
+    reportMarketing('cart');
   };
 
   const quizModal = document.getElementById('quizModal');
