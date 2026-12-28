@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+    <!-- Filled in by public/marketing/pages.php, which also removes this note. Visitors never open this file itself. -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{title}}</title>
+    <meta name="description" content="{{description}}">
+    <meta name="robots" content="{{robots}}">
+    <meta name="theme-color" content="#63bf47">
+    <meta property="og:locale" content="id_ID">
+    <meta property="og:type" content="{{og_type}}">
+    <meta property="og:site_name" content="Jenang Gemi">
+    <meta property="og:title" content="{{title}}">
+    <meta property="og:description" content="{{description}}">
+    <meta property="og:url" content="https://jenanggemi.com/{{path}}">
+    <meta name="twitter:card" content="summary_large_image">
+    {{og_image}}
+    <link rel="icon" type="image/png" href="../Media/Jenang Gemi Website Logo.png">
+    <link rel="canonical" href="https://jenanggemi.com/{{path}}">
+    <link rel="stylesheet" href="../style.css?v=129">
+    <link rel="stylesheet" href="../marketing.css">
+    {{data}}
+</head>
+<body data-marketing-page="{{page_key}}" data-marketing-collect="{{collect_url}}" data-marketing-preview="{{preview}}">
+    <nav class="nav-v9">
+        <div class="container nav-wrap">
+            <a href="/" class="logo">
+                <img src="../Media/Jenang Gemi Website Logo.png" alt="Jenang Gemi" height="42">
+            </a>
+            <div class="nav-links" id="site-nav-links">
+                <ul>
+                    <li><a href="/">Beranda</a></li>
+                    <li><a href="/bubur.html">Bubur Gemi</a></li>
+                    <li><a href="/jamu.html">Jamu Gemi</a></li>
+                    <li><a href="/program-kemitraan.html">Kemitraan</a></li>
+                    <li><a href="/about.html">Tentang Kami</a></li>
+                    <li><a href="/artikel/" class="{{menu}}">Artikel</a></li>
+                    <li><a href="/faq.html">FAQ</a></li>
+                </ul>
+            </div>
+            <div class="nav-actions">
+                <button class="mobile-nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav-links" aria-label="Buka menu navigasi">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+                <button class="cart-v9-btn">
+                    <svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4H6z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>
+                    <span class="count-v9">0</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="sidebar-v9" id="sidebar-v9">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px;">
+            <h2 style="font-size: 32px;">Keranjang</h2>
+            <button class="close-v9" style="font-size: 32px;">&times;</button>
+        </div>
+        <div id="list-v9" style="flex: 1; overflow-y: auto;"></div>
+        <div style="padding-top: 24px; border-top: 1px solid var(--border);">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 24px;">
+                <span style="font-weight: 700; opacity: 0.6;">Subtotal</span>
+                <span id="total-v9" style="font-size: 24px; font-weight: 800; color: var(--green);">Rp 0</span>
+            </div>
+            <button class="btn btn-primary checkout-v9" style="width: 100%;">Checkout via WhatsApp</button>
+        </div>
+    </div>
+    <div class="global-overlay" id="global-overlay"></div>
+
+    {{main}}
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="site-footer-top">
+                <div class="site-footer-brand">
+                    <img src="../Media/Jenang Gemi Website Logo.png" alt="Jenang Gemi">
+                    <p>Solusi alami berbahan pati garut premium untuk rutinitas lambung yang lebih nyaman, praktis, dan mudah dijalani setiap hari.</p>
+                </div>
+                <div class="site-footer-column site-footer-nav">
+                    <span class="site-footer-label">Navigasi</span>
+                    <div class="site-footer-links">
+                        <a href="/">Beranda</a>
+                        <a href="/bubur.html">Bubur Gemi</a>
+                        <a href="/jamu.html">Jamu Gemi</a>
+                        <a href="/program-kemitraan.html">Kemitraan</a>
+                        <a href="/about.html">Tentang Kami</a>
+                        <a href="/artikel/">Artikel</a>
+                        <a href="/faq.html">FAQ</a>
+                    </div>
+                </div>
+                <div class="site-footer-column site-footer-contact">
+                    <span class="site-footer-label">Hubungi Kami</span>
+                    <a href="https://api.whatsapp.com/send?phone=6285842833973&text=Halo%20Admin%20Jenang%20Gemi,%20saya%20ingin%20bertanya%20lebih%20lanjut." target="_blank" rel="noopener noreferrer">WhatsApp Admin</a>
+                    <a href="tel:+6285842833973">+62 858-4283-3973</a>
+                    <p>Kabupaten Sleman, DI Yogyakarta</p>
+                </div>
+                <div class="site-footer-column site-footer-social">
+                    <span class="site-footer-label">Ikuti Jenang Gemi</span>
+                    <div class="site-footer-social-links">
+                        <a class="site-footer-social-link brand-instagram" href="https://www.instagram.com/jenanggemi.official/" target="_blank" rel="noopener" aria-label="Instagram Jenang Gemi">
+                            <span class="site-footer-social-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.5" cy="6.5" r="1.2"/></svg></span>
+                            <span>Instagram</span>
+                        </a>
+                        <a class="site-footer-social-link brand-facebook" href="https://www.facebook.com/profile.php?id=61568592878677" target="_blank" rel="noopener" aria-label="Facebook Jenang Gemi">
+                            <span class="site-footer-social-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13.5 21v-7h2.3l.35-2.7H13.5V9.58c0-.78.22-1.31 1.34-1.31H16.3V5.85c-.25-.03-1.08-.1-2.05-.1-2.03 0-3.42 1.24-3.42 3.51v2.04H8.5V14h2.33v7h2.67z"/></svg></span>
+                            <span>Facebook</span>
+                        </a>
+                        <a class="site-footer-social-link brand-tiktok" href="https://www.tiktok.com/@jenanggemi.official" target="_blank" rel="noopener" aria-label="TikTok Jenang Gemi">
+                            <span class="site-footer-social-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3c.31 2.4 1.72 4.19 4 4.63v2.64a6.76 6.76 0 0 1-4-1.37V14a5 5 0 1 1-5-5c.34 0 .67.03 1 .1v2.72a2.55 2.55 0 0 0-1-.2A2.38 2.38 0 1 0 11.38 14V3H14z"/></svg></span>
+                            <span>TikTok</span>
+                        </a>
+                        <a class="site-footer-social-link brand-youtube" href="https://www.youtube.com/@jenanggemi.official" target="_blank" rel="noopener" aria-label="YouTube Jenang Gemi">
+                            <span class="site-footer-social-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21.58 7.19a2.5 2.5 0 0 0-1.76-1.77C18.25 5 12 5 12 5s-6.25 0-7.82.42A2.5 2.5 0 0 0 2.42 7.2 26.42 26.42 0 0 0 2 12a26.42 26.42 0 0 0 .42 4.81 2.5 2.5 0 0 0 1.76 1.77C5.75 19 12 19 12 19s6.25 0 7.82-.42a2.5 2.5 0 0 0 1.76-1.77A26.42 26.42 0 0 0 22 12a26.42 26.42 0 0 0-.42-4.81z"/><path d="m10 15 5-3-5-3z" fill="currentColor"/></svg></span>
+                            <span>YouTube</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div class="site-footer-bottom">
+                <p>&copy; 2026 Jenang Gemi. Seluruh hak cipta, merek dagang, dan materi brand dilindungi hingga 2030.</p>
+                <p class="site-footer-disclaimer">Jenang Gemi bukan obat dan kami tidak mengklaim dapat menyembuhkan penyakit apa pun.</p>
+            </div>
+        </div>
+    </footer>
+
+    {{preview_bar}}
+
+    <script type="module" src="../main.js?v=127"></script>
+    <script type="module" src="../marketing-article.js"></script>
+</body>
+</html>

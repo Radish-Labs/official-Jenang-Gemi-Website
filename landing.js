@@ -1,4 +1,6 @@
-import { createCheckoutKey, createJenangGemiWebsiteOrder, loadJenangGemiCatalog, matchJenangGemiCatalogItem } from './website-commerce.js?v=2';
+import { captureAttribution, readMarketingCollector, reportMarketing, startMarketingVisit, visitSource } from './marketing-attribution.js';
+import { mountMarketingProducts } from './marketing-products.js';
+import { createCheckoutKey, createJenangGemiWebsiteOrder, loadJenangGemiCatalog, matchJenangGemiCatalogItem } from './website-commerce.js?v=3';
 
 const LANDING_DEFAULTS = {
   youtube: { label: 'YouTube', badge: 'Pengunjung YouTube', accent: '#ff0033' },
@@ -216,7 +218,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const root = document.querySelector('[data-landing-page]');
   if (!root) return;
 
-  const sourceKey = root.dataset.source || 'youtube';
+  captureAttribution();
+  startMarketingVisit();
+
+  // A page from Marketing has a free address and no fixed source. It says itself which product it sells.
+  const isMarketingPage = document.body.hasAttribute('data-marketing-page');
+  const isMarketingPreview = document.body.dataset.marketingPreview === '1';
+  const sourceKey = root.dataset.source || (isMarketingPage ? visitSource() : 'youtube');
   const affiliateCode = (root.dataset.affiliateCode || '').trim().toUpperCase();
   const affiliateName = (root.dataset.affiliateName || '').trim();
   const trafficKind = affiliateCode ? 'affiliate' : ((root.dataset.trafficKind || 'landing').trim().toLowerCase() || 'landing');
@@ -233,6 +241,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const pathname = window.location.pathname.toLowerCase();
 
   const resolveProductMeta = () => {
+    if (PRODUCT_CODES[root.dataset.product]) return PRODUCT_CODES[root.dataset.product];
     if (pathname.includes('jamu')) return PRODUCT_CODES.jamu;
     return PRODUCT_CODES.bubur;
   };
@@ -252,6 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   const trackEvent = (eventType, extra = {}, useBeacon = false) => {
+    if (isMarketingPreview) return;
     const payload = {
       event_type: eventType,
       session_id: sessionId,
@@ -265,6 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
       page_title: document.title,
       referrer: document.referrer || '',
       occurred_at: new Date().toISOString(),
+      ...(isMarketingPage && root.dataset.product ? { product_code: productMeta.code, product_label: productMeta.label } : {}),
       ...extra
     };
 
@@ -279,7 +290,7 @@ document.addEventListener('DOMContentLoaded', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       keepalive: true
-    }).catch(() => {});
+    }).then(readMarketingCollector).catch(() => {});
   };
 
   const trackElapsedTime = (force = false) => {
@@ -290,6 +301,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   trackEvent('page_view');
+  if (!isMarketingPage) reportMarketing('product');
 
   const quickNavToggle = document.querySelector('[data-quicknav-toggle]');
   const quickNavMenu = document.querySelector('[data-quicknav-menu]');
@@ -343,14 +355,22 @@ document.addEventListener('DOMContentLoaded', () => {
     label: flavorCards[0]?.dataset.flavorLabel || 'Original'
   };
 
-  const getPackageSize = () => {
-    const match = packageState.label.match(/\d+/);
+  // What the visitor has chosen in the order section of this page.
+  const getPageChoice = () => ({
+    product: productMeta,
+    flavor: flavorState.label,
+    packageLabel: packageState.label,
+    packagePrice: packageState.price
+  });
+
+  const getPackageSize = (choice) => {
+    const match = choice.packageLabel.match(/\d+/);
     return match ? match[0] : '';
   };
 
-  const getFlavorCode = () => FLAVOR_CODES[flavorState.label] || 'OR';
+  const getFlavorCode = (choice) => FLAVOR_CODES[choice.flavor] || 'OR';
   const getSourceCode = () => SOURCE_CODES[sourceKey] || 'NA';
-  const buildOrderCode = () => `${getSourceCode()}${productMeta.code}${getPackageSize()}${getFlavorCode()}`;
+  const buildOrderCode = (choice) => `${getSourceCode()}${choice.product.code}${getPackageSize(choice)}${getFlavorCode(choice)}`;
 
   const syncPackageUI = () => {
     packageCards.forEach((card) => {
@@ -465,7 +485,7 @@ document.addEventListener('DOMContentLoaded', () => {
       checkoutButtons.forEach((button) => { button.disabled = false; button.title = error.message; });
     });
 
-  const checkoutAnchor = document.querySelector('#checkout') || document.querySelector('#order');
+  const checkoutAnchor = document.querySelector('#checkout') || document.querySelector('#order') || document.querySelector('#produk');
   const checkoutAnchorHash = checkoutAnchor?.id ? `#${checkoutAnchor.id}` : '#checkout';
 
   document.querySelectorAll('[data-order-scroll]').forEach((button) => {
@@ -476,26 +496,28 @@ document.addEventListener('DOMContentLoaded', () => {
       checkoutAnchor?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       trackEvent('order_now_click', {
         cta_location: button.dataset.ctaLocation || 'unknown',
-        flavor_label: flavorState.label,
-        package_label: packageState.label,
-        package_price: packageState.price
+        ...(isMarketingPage ? {} : {
+          flavor_label: flavorState.label,
+          package_label: packageState.label,
+          package_price: packageState.price
+        })
       });
     });
   });
 
-  const buildWhatsappMessage = ({ buttonLabel, fullName, address, websiteOrderId }) => {
-    const orderCode = buildOrderCode();
+  const buildWhatsappMessage = ({ choice, buttonLabel, fullName, address, websiteOrderId }) => {
+    const orderCode = buildOrderCode(choice);
     const lines = [
-      `Halo Admin Jenang Gemi, saya ingin order ${productMeta.label}.`,
+      `Halo Admin Jenang Gemi, saya ingin order ${choice.product.label}.`,
       '',
       ...(affiliateCode ? [`Kode affiliate: ${affiliateCode}${affiliateName ? ` (${affiliateName})` : ''}`] : []),
       ...(websiteOrderId ? [`Website order ID: ${websiteOrderId}`] : []),
       `Kode order: ${orderCode}`,
       `Sumber traffic: ${sourceConfig.label}`,
       `Landing page: ${window.location.pathname}`,
-      `Rasa yang dipilih: ${flavorState.label}`,
-      `Paket yang dipilih: ${packageState.label}`,
-      `Harga: ${formatCurrency(packageState.price)}`,
+      `Rasa yang dipilih: ${choice.flavor}`,
+      `Paket yang dipilih: ${choice.packageLabel}`,
+      `Harga: ${formatCurrency(choice.packagePrice)}`,
       `Nama penerima: ${fullName}`,
       `Alamat pengiriman: ${address}`,
       `Tombol checkout: ${buttonLabel}`
@@ -504,53 +526,83 @@ document.addEventListener('DOMContentLoaded', () => {
     return lines.join('\n');
   };
 
-  checkoutButtons.forEach((button) => {
-    button.addEventListener('click', () => {
-      const buttonLabel = button.dataset.buttonLabel || button.textContent?.trim() || 'Checkout';
-      openCheckoutAddressModal({
-        onSubmit: async ({ fullName, address }) => {
-          const popup = window.open('', '_blank');
-          let websiteOrderId = '';
-          try {
-            const catalogItem = matchJenangGemiCatalogItem(commerceCatalog, { name: productMeta.label, flavor: flavorState.label, qtyLabel: packageState.label });
-            if (catalogItem) {
-              checkoutIdempotencyKey ||= createCheckoutKey();
-              const order = await createJenangGemiWebsiteOrder({
-                catalog: commerceCatalog,
-                items: [{ name: productMeta.label, flavor: flavorState.label, qtyLabel: packageState.label, quantity: 1, catalogItem }],
-                customer: { fullName, address },
-                idempotencyKey: checkoutIdempotencyKey
-              });
-              websiteOrderId = order.order_id;
-            }
-          } catch (_) {
-            // Fall back to the existing WhatsApp checkout when the order API is unavailable.
+  const startCheckout = (button, getChoice) => {
+    const buttonLabel = button.dataset.buttonLabel || button.textContent?.trim() || 'Checkout';
+    reportMarketing('cart');
+    openCheckoutAddressModal({
+      onSubmit: async ({ fullName, address }) => {
+        const popup = window.open('', '_blank');
+        const choice = getChoice();
+        let websiteOrderId = '';
+        try {
+          const catalogItem = matchJenangGemiCatalogItem(commerceCatalog, { name: choice.product.label, flavor: choice.flavor, qtyLabel: choice.packageLabel });
+          if (catalogItem) {
+            checkoutIdempotencyKey ||= createCheckoutKey();
+            const order = await createJenangGemiWebsiteOrder({
+              catalog: commerceCatalog,
+              items: [{ name: choice.product.label, flavor: choice.flavor, qtyLabel: choice.packageLabel, quantity: 1, catalogItem }],
+              customer: { fullName, address },
+              idempotencyKey: checkoutIdempotencyKey
+            });
+            websiteOrderId = order.order_id;
           }
-          const message = buildWhatsappMessage({ buttonLabel, fullName, address, websiteOrderId });
-          const orderCode = websiteOrderId || buildOrderCode();
-          trackEvent('checkout_click', {
-            cta_location: button.dataset.ctaLocation || 'unknown',
-            product_code: productMeta.code,
-            product_label: productMeta.label,
-            flavor_label: flavorState.label,
-            flavor_code: getFlavorCode(),
-            package_label: packageState.label,
-            package_size: getPackageSize(),
-            package_price: packageState.price,
-            order_code: orderCode
-          });
-          const whatsappUrl = `https://api.whatsapp.com/send?phone=6285842833973&text=${encodeURIComponent(message)}`;
-          checkoutIdempotencyKey = '';
-          if (popup) {
-            popup.opener = null;
-            popup.location.href = whatsappUrl;
-          } else {
-            window.location.href = whatsappUrl;
-          }
+        } catch (_) {
+          // Fall back to the existing WhatsApp checkout when the order API is unavailable.
         }
-      });
+        if (!websiteOrderId) reportMarketing('handoff');
+        const message = buildWhatsappMessage({ choice, buttonLabel, fullName, address, websiteOrderId });
+        const orderCode = websiteOrderId || buildOrderCode(choice);
+        trackEvent('checkout_click', {
+          cta_location: button.dataset.ctaLocation || 'unknown',
+          product_code: choice.product.code,
+          product_label: choice.product.label,
+          flavor_label: choice.flavor,
+          flavor_code: getFlavorCode(choice),
+          package_label: choice.packageLabel,
+          package_size: getPackageSize(choice),
+          package_price: choice.packagePrice,
+          order_code: orderCode
+        });
+        const whatsappUrl = `https://api.whatsapp.com/send?phone=6285842833973&text=${encodeURIComponent(message)}`;
+        checkoutIdempotencyKey = '';
+        if (popup) {
+          popup.opener = null;
+          popup.location.href = whatsappUrl;
+        } else {
+          window.location.href = whatsappUrl;
+        }
+      }
     });
+  };
+
+  checkoutButtons.forEach((button) => {
+    button.addEventListener('click', () => startCheckout(button, getPageChoice));
   });
+
+  if (isMarketingPage) {
+    const describeChoice = (choice) => ({
+      product_code: PRODUCT_CODES[choice.product].code,
+      product_label: choice.label,
+      flavor_label: choice.flavor,
+      package_label: choice.packageLabel,
+      package_price: choice.packagePrice
+    });
+    mountMarketingProducts({
+      buttonLabel: 'Beli Sekarang',
+      heading: `
+        <div class="landing-section-head mk-products-head">
+          <span class="eyebrow">Checkout</span>
+          <h2>Pilih rasa dan paket, lalu lanjutkan beli sekarang.</h2>
+        </div>
+      `,
+      onChange: (eventType, choice) => trackEvent(eventType, describeChoice(choice)),
+      onJump: () => trackEvent('order_now_click', { cta_location: 'marketing-button' }),
+      onBuy: (button, getChoice) => startCheckout(button, () => {
+        const choice = getChoice();
+        return { ...choice, product: PRODUCT_CODES[choice.product] };
+      })
+    });
+  }
 
   document.querySelectorAll('[data-track-link]').forEach((link) => {
     link.addEventListener('click', () => {

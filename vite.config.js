@@ -27,6 +27,8 @@ export default defineConfig({
         programKemitraan: resolve(__dirname, 'program-kemitraan.html'),
         about: resolve(__dirname, 'about.html'),
         faq: resolve(__dirname, 'faq.html'),
+        marketingLanding: resolve(__dirname, 'marketing/landing.html'),
+        marketingArticle: resolve(__dirname, 'marketing/article.html'),
         admin: resolve(__dirname, 'admin/index.html')
       }
     }

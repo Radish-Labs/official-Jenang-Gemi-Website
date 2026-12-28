@@ -1,5 +1,13 @@
 DirectoryIndex index.html
 
+# Pages, articles and short links from Marketing. They answer 404 while MARKETING_URL is not set.
+# See docs/MARKETING-INTEGRATION.md.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?:p|artikel|go)(?:/.*)?$ /marketing.php [L]
+    RewriteRule ^sitemap-pages\.xml$ /marketing.php [L]
+</IfModule>
+
 <FilesMatch "^(whatsapp-config\.local\.php|whatsapp-config\.example\.php)$">
     Require all denied
 </FilesMatch>

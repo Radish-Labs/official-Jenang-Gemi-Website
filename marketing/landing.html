@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+    <!-- Filled in by public/marketing/pages.php, which also removes this note. Visitors never open this file itself. -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{title}}</title>
+    <meta name="description" content="{{description}}">
+    <meta name="robots" content="{{robots}}">
+    <meta name="theme-color" content="#63bf47">
+    <meta property="og:locale" content="id_ID">
+    <meta property="og:type" content="{{og_type}}">
+    <meta property="og:site_name" content="Jenang Gemi">
+    <meta property="og:title" content="{{title}}">
+    <meta property="og:description" content="{{description}}">
+    <meta property="og:url" content="https://jenanggemi.com/{{path}}">
+    <meta name="twitter:card" content="summary_large_image">
+    {{og_image}}
+    <link rel="icon" type="image/png" href="../Media/Jenang Gemi Website Logo.png">
+    <link rel="canonical" href="https://jenanggemi.com/{{path}}">
+    <link rel="stylesheet" href="../style.css?v=130">
+    <link rel="stylesheet" href="../marketing.css">
+    {{data}}
+</head>
+<body data-marketing-page="{{page_key}}" data-marketing-collect="{{collect_url}}" data-marketing-preview="{{preview}}">
+    <div class="landing-shell mk-landing" data-landing-page data-product="{{product}}" data-analytics-endpoint="/analytics.php">
+        <nav class="landing-nav">
+            <div class="container landing-nav-inner">
+                <a href="/" class="logo">
+                    <img src="../Media/Jenang Gemi Website Logo.png" alt="Jenang Gemi" height="42">
+                </a>
+                <div class="landing-nav-actions">
+                    {{nav_button}}
+                </div>
+            </div>
+        </nav>
+
+        <main>
+            {{main}}
+        </main>
+
+        <footer class="site-footer landing-footer landing-footer-minimal">
+            <div class="container">
+                <div class="site-footer-top">
+                    <div class="site-footer-brand">
+                        <img src="../Media/Jenang Gemi Website Logo.png" alt="Jenang Gemi">
+                        <p>Solusi alami berbahan pati garut premium untuk rutinitas lambung yang lebih nyaman, praktis, dan mudah dijalani setiap hari.</p>
+                        <p class="mk-footer-links"><a href="/bubur.html">Bubur Gemi</a><a href="/jamu.html">Jamu Gemi</a><a href="/faq.html">FAQ</a><a href="https://api.whatsapp.com/send?phone=6285842833973&text=Halo%20Admin%20Jenang%20Gemi,%20saya%20ingin%20bertanya%20lebih%20lanjut." target="_blank" rel="noopener noreferrer">WhatsApp Admin</a></p>
+                        <p class="mk-footer-disclaimer">Jenang Gemi bukan obat dan kami tidak mengklaim dapat menyembuhkan penyakit apa pun.</p>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </div>
+    {{preview_bar}}
+
+    <script type="module" src="../landing.js?v=133"></script>
+</body>
+</html>

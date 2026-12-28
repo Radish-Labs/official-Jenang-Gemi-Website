@@ -1,20 +1,27 @@
 User-agent: GPTBot
 Allow: /
+Disallow: /go/
 
 User-agent: OAI-SearchBot
 Allow: /
+Disallow: /go/
 
 User-agent: ChatGPT-User
 Allow: /
+Disallow: /go/
 
 User-agent: Googlebot
 Allow: /
+Disallow: /go/
 
 User-agent: Googlebot-Image
 Allow: /
+Disallow: /go/
 
 User-agent: *
 Allow: /
+Disallow: /go/
 
 Host: https://jenanggemi.com
 Sitemap: https://jenanggemi.com/sitemap.xml
+Sitemap: https://jenanggemi.com/sitemap-pages.xml
