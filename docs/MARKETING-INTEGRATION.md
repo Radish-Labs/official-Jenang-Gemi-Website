@@ -9,6 +9,7 @@ Zero Foods Indonesia Marketing is a separate program with its own address. With 
 | `/p/preview/?token=…` | A draft for the reviewer. It is marked as a preview, never kept, never counted, and nobody can order there |
 | `/go/<code>` | Short link to a marketplace, to WhatsApp or to a page |
 | `/sitemap-pages.xml` | The pages and articles that search engines may show |
+| `/mk/site.json` | Tells the browser whether Marketing is on, and where to count |
 
 The website also remembers which campaign link brought a visitor, sends that along with the order, and counts visits, carts and orders for Marketing.
 
@@ -34,6 +35,7 @@ Optional: `MARKETING_CACHE_DIR`, a folder for the copies (see below). Never use 
 ## Switching it on
 
 1. Deploy this version without the setting. Nothing changes for visitors. Check the shop: open a product, put it into the cart, start an order.
+   Then open **Affiliate Profiles** in the admin dashboard once. That writes the pages of the affiliates again. They still name the script files of the version before, so without this their buttons do nothing. This is needed after every deployment, with or without Marketing.
 2. Make sure that Marketing is running and has at least one published page for Jenang Gemi.
 3. Create `marketing-config.php`. It counts at once, without a deployment.
 4. Check:
@@ -49,19 +51,19 @@ Problems are in the PHP error log. The lines start with `Marketing:`.
 
 ## Switching it off
 
-Set `'MARKETING_URL' => ''` in `marketing-config.php`. All addresses above answer 404 at once, and the website sends nothing to Marketing anymore. Only pages that are still open in somebody's browser keep counting until they are closed.
+Set `'MARKETING_URL' => ''` in `marketing-config.php`. All pages and links above answer 404 at once, and the website sends nothing to Marketing anymore. Only pages that are still open in somebody's browser keep counting until they are closed.
 
 To remove the code as well, revert the commits on `main` and deploy. There is no database change. The setting and the copies can stay.
 
 ## Without the setting
 
-- All addresses in the table answer 404. The website sends no new request.
+- All addresses in the table answer 404, except `/mk/site.json`, which answers `{"ok":false}`. The website sends no new request, with one exception: after an advertisement with `utm_campaign`, the browser asks this website for that small file.
 - `robots.txt` already names `/sitemap-pages.xml`. Search engines get a 404 there until the setting exists.
-- Orders look exactly as before. Somebody who comes through an advertisement with `utm_campaign` gets one note in their own browser (`mk_attribution_v1`). Nobody reads it until Marketing is on.
+- Orders look exactly as before. Somebody who comes through an advertisement with `utm_campaign` gets two notes in their own browser (`mk_attribution_v1`, and `mk_visit_v1` until the tab is closed). Nobody reads them until Marketing is on.
 
 ## When Marketing is down
 
-The website waits 3 seconds at most. When there is no answer at all, it does not ask again for 30 seconds, so the next visitors do not wait.
+The website waits 3 seconds at most. When there is no answer at all, it does not ask again for 30 seconds, so the next visitors do not wait. For 5 minutes after that, somebody who can see a copy waits for one second at most.
 
 | | Asked again after | Last good copy stays for |
 | --- | --- | --- |
@@ -79,13 +81,15 @@ The copies are in `.marketing-cache`, next to `marketing-config.php`. The folder
 
 The last campaign link that somebody clicked in the 30 days before the order. The first one is sent too. Coming back directly, through a search or through a link without campaign fields changes nothing.
 
-A campaign link has `mk=<code>` or `utm_campaign=…`. The order request carries it in the field `attribution`, never in a header. Executive stores it beside the order.
+A campaign link has `mk=<code>` or `utm_campaign=…`. Reloading a page or going back to it is no second click. The order request carries the link in the field `attribution`, never in a header. Executive stores it beside the order.
 
 Affiliate pages work as before. Their code goes into the WhatsApp text and the analytics. A campaign link and an affiliate code do not replace each other.
 
 ## What is counted
 
 `visit`, `product`, `cart`, `checkout` and `handoff` (going on to a marketplace or to WhatsApp). Each one has the link code, the page and a random mark that belongs to one browser tab.
+
+A visit belongs to the page where it starts. Everything after it belongs to the landing page or article that was opened last in the same tab, also when the customer orders on `/bubur.html`. A browser that refuses storage is not counted.
 
 No name, address, phone number or device number is stored or sent. A utm field that looks like an email address or a phone number is dropped. Like every server, Marketing sees the network address of the browser that calls it.
 
@@ -94,6 +98,8 @@ No name, address, phone number or device number is stored or sent. A utm field t
 ## Look
 
 `marketing.css` gives every `mk-*` block its look. Marketing's editor has a copy of these rules for its preview. **Whoever changes `marketing.css` must tell the people who look after Marketing.**
+
+A buy button leads to the order form of its own product. When that product stands in no place of the page, its form is added at the end.
 
 The sentence “Jenang Gemi bukan obat dan kami tidak mengklaim dapat menyembuhkan penyakit apa pun.” is at the bottom of every page and article. Authors cannot remove it.
 
@@ -116,7 +122,7 @@ Import `marketing-attribution.js` without `?v=`. Two addresses would load it twi
 
 ## Limits
 
-- Ad blockers can stop `analytics.php`. Visits on the older pages are then not counted. The link code still goes along with the order.
+- Ad blockers can stop `analytics.php`. Visits on the older pages are then not counted. The campaign still goes along with the order.
 - Clicks on `/go/` are not counted while Marketing is down. The link itself still works.
 - “Artikel” is in the menu of the articles only. The older pages do not link there yet, because the link would lead to a 404 until the setting exists. Add it to their menus when Marketing is on.
 - A staging copy can have its own `marketing-config.php`. Marketing ignores its counts unless `SITE_JENANG_GEMI` over there is the address of the copy.

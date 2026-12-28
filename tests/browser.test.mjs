@@ -48,7 +48,7 @@ describe('in the browser', { skip: chromium ? false : 'Playwright is not install
   });
   beforeEach(() => fake.restore());
 
-  const newVisitor = async () => {
+  const newVisitor = async ({ blocker = false } = {}) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: PHONE });
     const seen = { orders: [], analytics: [], chats: [], others: [], errors: [] };
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
@@ -56,7 +56,10 @@ describe('in the browser', { skip: chromium ? false : 'Playwright is not install
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin === php.url) {
-        if (url.pathname === '/analytics.php') seen.analytics.push(request.postDataJSON());
+        if (url.pathname === '/analytics.php') {
+          if (blocker) return route.abort('blockedbyclient');
+          seen.analytics.push(request.postDataJSON());
+        }
         return route.continue();
       }
       if (url.origin === fake.url) return route.continue();
@@ -139,6 +142,77 @@ describe('in the browser', { skip: chromium ? false : 'Playwright is not install
     await until(() => names().includes('handoff'));
     assert.deepEqual(fake.events.map(({ mark, ...event }) => event), [{ event: 'handoff', link: '', page: 'landing/sarapan-hangat', brand: 'jenang-gemi' }]);
     assert.ok(seen.others.includes('https://www.tokopedia.com/jenanggemi'));
+    await context.close();
+  });
+
+  test('a buy button leads to its own product, also when that product stands in no place of the page', async () => {
+    const html = '<section class="mk-hero"><div><h1>Halo</h1><p><a class="mk-button" data-mk-buy="jamu" href="#produk">Beli Jamu</a></p></div></section><div class="mk-products" data-mk-products="bubur"></div>';
+    const { pages } = fake.world;
+    pages.push({ ...pages[0], slug: 'tombol-jamu', html }, { ...pages.find((entry) => entry.kind === 'article'), slug: 'tombol-jamu', html });
+    for (const path of ['/p/tombol-jamu/', '/artikel/tombol-jamu/']) {
+      const { context, page, open } = await newVisitor();
+      await open(path);
+      await page.getByRole('link', { name: 'Beli Jamu' }).click();
+      assert.equal(await page.evaluate(() => document.activeElement.closest('[data-mk-product]')?.dataset.mkProduct), 'jamu', path);
+      await page.waitForFunction(() => {
+        const box = document.querySelector('[data-mk-product="jamu"]').getBoundingClientRect();
+        return box.top >= 0 && box.top < innerHeight / 2;
+      });
+      await context.close();
+    }
+  });
+
+  test('an order on a product page still belongs to the landing page before it', async () => {
+    const { context, page, seen, open } = await newVisitor();
+    await open('/p/sarapan-hangat/');
+    await open('/bubur.html');
+    await page.waitForLoadState('networkidle');
+    await page.locator('.p-add-v9').first().click();
+    await page.locator('.checkout-v9').first().click();
+    await fillAddress(page);
+    await until(() => seen.chats.length > 0);
+    await checkoutCount();
+    assert.deepEqual([...new Set(names())].sort(), ['cart', 'checkout', 'product', 'visit']);
+    assert.deepEqual([...new Set(fake.events.map((event) => event.page))], ['landing/sarapan-hangat']);
+    await context.close();
+  });
+
+  test('reloading the tab of an older campaign link is no new click on it', async () => {
+    const { context, page, open } = await newVisitor();
+    await open('/?mk=k7m2qd');
+    const other = await context.newPage();
+    await other.goto(`${php.url}/p/sarapan-hangat/?mk=w4wapp`);
+    const lastLink = () => page.evaluate(() => JSON.parse(localStorage.getItem('mk_attribution_v1')).last.link);
+    await page.reload();
+    assert.equal(await lastLink(), 'w4wapp');
+    await open('/bubur.html');
+    await page.goBack();
+    assert.equal(await lastLink(), 'w4wapp');
+    await open('/?mk=k7m2qd');
+    assert.equal(await lastLink(), 'k7m2qd');
+    await context.close();
+  });
+
+  test('an ad blocker does not take the campaign away from an advertisement with only utm fields', async () => {
+    const { context, page, seen, open } = await newVisitor({ blocker: true });
+    await open('/bubur.html?utm_source=facebook&utm_campaign=iklan-lama');
+    await page.waitForLoadState('networkidle');
+    await page.locator('.p-add-v9').first().click();
+    await page.locator('.checkout-v9').first().click();
+    await fillAddress(page);
+    await until(() => seen.chats.length > 0);
+    assert.equal(seen.orders[0].attribution?.campaign, 'iklan-lama');
+    await context.close();
+  });
+
+  test('the picture at the top of a page never touches the buttons above it', async () => {
+    const { context, page, open } = await newVisitor();
+    for (const width of [390, 768, 820, 980]) {
+      await page.setViewportSize({ width, height: 1180 });
+      await open('/p/sarapan-hangat/');
+      const space = await page.evaluate(() => document.querySelector('.mk-hero img').getBoundingClientRect().top - document.querySelector('.mk-hero .mk-button:last-child').getBoundingClientRect().bottom);
+      assert.ok(space >= 27, `${space} px on a screen of ${width} px`);
+    }
     await context.close();
   });
 
