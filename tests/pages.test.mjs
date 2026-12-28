@@ -1,6 +1,6 @@
 // The pages, articles and short links that PHP makes from Marketing. Runs the real PHP files against a fake Marketing.
 import assert from 'node:assert/strict';
-import { readdir, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { startFakeMarketing } from './fake-marketing.mjs';
@@ -36,6 +36,8 @@ describe('switched off', () => {
         for (const path of NEW_ADDRESSES) assert.equal((await php.get(path)).status, 404, path);
         const answer = await ask(php, '/analytics.php');
         assert.equal(answer.headers.get('x-marketing-collect'), null);
+        const collector = await php.get('/mk/site.json');
+        assert.deepEqual([collector.status, collector.body], [200, '{"ok":false}'], 'no error in the console of a visitor');
         assert.equal(fake.calls.length, 0, 'Marketing is never asked');
         assert.deepEqual(await readdir(site.cache).catch(() => 'no folder'), 'no folder');
       } finally { await php.stop(); }
@@ -79,6 +81,36 @@ describe('switched on', () => {
     assert.doesNotMatch(page.body, /\{\{|"\.\.\//, 'every place is filled and every address works from here');
     const asset = page.body.match(/<script type="module" crossorigin src="([^"]+)"/)[1];
     assert.equal((await php.get(asset)).status, 200);
+  });
+
+  test('a button for a product that stands in no place gets that product, too', async () => {
+    const button = (key) => `<a class="mk-button" data-mk-buy="${key}" href="#produk">Beli</a>`;
+    const places = async (html) => {
+      Object.assign(fake.world.pages[0], { html: `<section class="mk-hero"><h1>Halo</h1><p>${html}</p></section>` });
+      Object.assign(fake.world.pages.find((page) => page.kind === 'article'), { html: `<section class="mk-text"><p>${html}</p></section>` });
+      const [landing, article] = [await php.get('/p/sarapan-hangat/'), await php.get('/artikel/cara-membuat-bubur-lembut/')].map((page) => [...page.body.matchAll(/<div class="mk-products"([^>]*)>/g)].map((match) => match[1]));
+      assert.deepEqual(article, landing);
+      await letTimePass(site, 61);
+      return landing;
+    };
+    Object.assign(fake.world.pages[0], { products: [] });
+    assert.deepEqual(await places(`${button('jamu')}</p><div class="mk-products" data-mk-products="bubur"></div><p>`), [' id="produk" data-mk-products="bubur"', ' data-mk-products="jamu"']);
+    assert.deepEqual(await places(`${button('jamu')}</p><div class="mk-products" data-mk-products="bubur, jamu"></div><p>`), [' id="produk" data-mk-products="bubur,jamu"']);
+    assert.deepEqual(await places(`${button('jamu')} ${button('bubur')} ${button('syrup')}`), [' id="produk" data-mk-products="jamu,bubur"']);
+  });
+
+  test('an English page says so', async () => {
+    const languages = async (path) => {
+      const { body } = await php.get(path);
+      return [body.match(/<html lang="([^"]*)"/)[1], body.match(/<meta property="og:locale" content="([^"]*)"/)[1], body.match(/"inLanguage":"([^"]*)"/)?.[1]];
+    };
+    assert.deepEqual(await languages('/p/sarapan-hangat/'), ['id', 'id_ID', undefined]);
+    assert.deepEqual(await languages('/artikel/cara-membuat-bubur-lembut/'), ['id', 'id_ID', 'id-ID']);
+    assert.deepEqual(await languages('/artikel/'), ['id', 'id_ID', undefined]);
+    fake.world.pages.forEach((page) => { page.lang = 'en'; });
+    await letTimePass(site, 61);
+    assert.deepEqual(await languages('/p/sarapan-hangat/'), ['en', 'en_ID', undefined]);
+    assert.deepEqual(await languages('/artikel/cara-membuat-bubur-lembut/'), ['en', 'en_ID', 'en']);
   });
 
   test('a page without its own title, products or search setting', async () => {
@@ -163,7 +195,7 @@ describe('switched on', () => {
     assert.equal((await php.get('/p/sarapan-hangat/')).status, 410);
   });
 
-  for (const mode of ['error', 'html404', 'broken', 'wrong', 'slow']) {
+  for (const mode of ['error', 'html404', 'broken', 'wrong', 'huge', 'slow']) {
     test(`Marketing answers wrong (${mode}): the last good copy stays for 7 days`, async () => {
       await php.get('/p/sarapan-hangat/');
       await letTimePass(site, 6 * 86400);
@@ -196,6 +228,37 @@ describe('switched on', () => {
     assert.equal((await php.get('/p/sarapan-hangat/')).headers.get('x-marketing-feed'), 'fresh', 'it finds its way back alone');
   });
 
+  test('while Marketing hangs, somebody who can see a copy waits for a second at most', async () => {
+    const visit = async () => {
+      await letTimePass(site, 61);
+      const page = await php.get('/p/sarapan-hangat/');
+      assert.equal(page.status, 200);
+      return Math.floor(page.ms / 1000);
+    };
+    await php.get('/p/sarapan-hangat/');
+    fake.mode = 'slow';
+    assert.deepEqual([await visit(), await visit(), await visit()], [3, 1, 1]);
+    // It could just be slow, so after five minutes somebody gives it the full time again.
+    await letTimePass(site, 200);
+    assert.deepEqual([await visit(), await visit()], [3, 1]);
+    fake.mode = 'ok';
+    fake.delay = 2100;
+    assert.equal(await visit(), 1);
+    fake.delay = 0;
+    assert.equal(await visit(), 0);
+    fake.delay = 2100;
+    assert.equal(await visit(), 2, 'the first quick answer ends the hurry');
+  });
+
+  test('an article that already took its time does not wait for the list of other articles', async () => {
+    fake.delay = 1200;
+    const slow = await php.get('/artikel/cara-membuat-bubur-lembut/');
+    assert.ok(slow.status === 200 && slow.ms < 2000, `${slow.ms} ms`);
+    assert.doesNotMatch(slow.body, /Artikel lainnya/);
+    fake.delay = 0;
+    assert.match((await php.get('/artikel/cara-membuat-bubur-lembut/')).body, /Artikel lainnya/, 'the next visitor sees them');
+  });
+
   test('pages also work when no copy can be kept', async () => {
     await writeFile(site.cache, 'a file where the folder should be');
     assert.equal((await php.get('/p/sarapan-hangat/')).status, 200);
@@ -216,6 +279,8 @@ describe('switched on', () => {
     for (const path of ['/p/preview/', '/p/preview/?token=', '/p/preview/?token=tidak-ada-1234', '/p/preview/?token=a/../../page', '/p/preview/?token[]=x']) {
       assert.equal((await php.get(path)).status, 404, path);
     }
+    // Where PHP shows its warnings, this one would name our folders to everybody.
+    assert.doesNotMatch(await readFile(join(site.folder, 'php-error.log'), 'utf8').catch(() => ''), /Array to string conversion/);
     fake.mode = 'error';
     assert.equal((await php.get('/p/preview/?token=pratinjau-token-1234')).status, 503);
   });
@@ -308,9 +373,12 @@ describe('switched on', () => {
     assert.ok(answer.ms < 500, `${answer.ms} ms`);
   });
 
-  test('the pages that PHP does not make learn the address from analytics.php', async () => {
+  test('the pages that PHP does not make learn the address from analytics.php, or from a small file', async () => {
     const answer = await ask(php, '/analytics.php');
     assert.equal(answer.headers.get('x-marketing-collect'), `${fake.url}/api/site/jenang-gemi/collect`);
     assert.equal((await php.get('/analytics.php')).headers.get('x-marketing-collect'), null);
+    const file = await php.get('/mk/site.json');
+    assert.deepEqual([file.status, JSON.parse(file.body)], [200, { ok: true, collect: `${fake.url}/api/site/jenang-gemi/collect` }]);
+    assert.match(file.headers.get('cache-control'), /no-store/, 'switching off counts at once');
   });
 });

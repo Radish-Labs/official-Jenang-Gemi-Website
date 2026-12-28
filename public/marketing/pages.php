@@ -21,6 +21,10 @@ function mk_escape($value): string
 function mk_route(): void
 {
     $path = (string) strtok((string) ($_SERVER['REQUEST_URI'] ?? '/'), '?');
+    if ($path === '/mk/site.json') {
+        mk_send_site();
+        return;
+    }
     header('Content-Type: text/html; charset=utf-8');
     if (!mk_is_on()) {
         mk_send_plain(404, 'Halaman tidak ditemukan', 'Alamat ini tidak tersedia.');
@@ -41,6 +45,18 @@ function mk_route(): void
         if ($match[3] === '') mk_redirect($path . '/');
         else mk_send_page($match[1] === 'p' ? 'landing' : 'article', $match[2]);
     } else mk_send_missing(404);
+}
+
+/**
+ * Tells the browser where to report a visit, when it cannot learn that from analytics.php (see marketing-attribution.js).
+ * "Off" is a normal answer and no 404: an error would stand in the console of the visitor.
+ */
+function mk_send_site(): void
+{
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: ' . (mk_is_on() ? 'no-store, max-age=0' : 'private, max-age=300'));
+    header('X-Robots-Tag: noindex, nofollow');
+    echo json_encode(mk_is_on() ? ['ok' => true, 'collect' => mk_collect_url()] : ['ok' => false], JSON_UNESCAPED_SLASHES);
 }
 
 /** Only for addresses on this website that were checked before. The question part is kept: it holds the campaign. */
@@ -75,8 +91,8 @@ function mk_send_preview(): void
     header('X-Robots-Tag: noindex, nofollow');
     // The address holds the token. Other websites and our own counts only get to see the host name.
     header('Referrer-Policy: origin');
-    $token = (string) ($_GET['token'] ?? '');
-    if (preg_match('~^[A-Za-z0-9._\-]{8,300}$~D', $token) !== 1) {
+    $token = $_GET['token'] ?? '';
+    if (!is_string($token) || preg_match('~^[A-Za-z0-9._\-]{8,300}$~D', $token) !== 1) {
         mk_send_missing(404);
         return;
     }
@@ -113,6 +129,7 @@ function mk_show(array $page, bool $preview): void
     header('X-Robots-Tag: ' . $robots);
     echo mk_fill($template, [
         'lang' => preg_match('~^[a-z]{2}$~D', (string) ($page['lang'] ?? '')) === 1 ? $page['lang'] : 'id',
+        'locale' => ($page['lang'] ?? '') === 'en' ? 'en_ID' : 'id_ID',
         'title' => mk_escape($title),
         'description' => mk_escape($description),
         'robots' => $robots,
@@ -146,9 +163,10 @@ function mk_page_products(array $page, string $body): array
 function mk_place_products(string $body, array $products): string
 {
     $pattern = '~<div\b[^>]*\bdata-mk-products="([^"]*)"[^>]*>.*?</div>~s';
-    if ($products !== [] && preg_match($pattern, $body) !== 1) {
-        $body .= '<div class="mk-products" data-mk-products="' . implode(',', $products) . '"></div>';
-    }
+    // A button can name a product that stands in no place. It gets one at the end, because the button jumps to its order form.
+    preg_match_all($pattern, $body, $places);
+    $missing = array_diff($products, array_map('trim', explode(',', implode(',', $places[1]))));
+    if ($missing !== []) $body .= '<div class="mk-products" data-mk-products="' . implode(',', $missing) . '"></div>';
     $hasPlace = str_contains($body, 'id="produk"');
     return (string) preg_replace_callback($pattern, static function (array $match) use (&$hasPlace): string {
         $keys = array_values(array_filter(array_map('trim', explode(',', $match[1])), static fn (string $key): bool => isset(MK_PRODUCTS[$key])));
@@ -193,7 +211,9 @@ function mk_article_main(array $page, string $body, string $image, bool $preview
         . '</div>';
 
     if (!$preview) {
-        $others = array_filter(mk_list_items(mk_ask_list('article'), 'article'), static fn (array $item): bool => $item['slug'] !== ($page['slug'] ?? ''));
+        // The other articles are an extra. When this article already took its time, nobody waits for them too.
+        $mayWait = microtime(true) - (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? 0) < 1;
+        $others = array_filter(mk_list_items(mk_ask_list('article', $mayWait), 'article'), static fn (array $item): bool => $item['slug'] !== ($page['slug'] ?? ''));
         if ($others !== []) {
             $html .= '<section class="mk-more"><div class="container"><h2>Artikel lainnya</h2><div class="mk-cards">'
                 . implode('', array_map('mk_card', array_slice($others, 0, 3))) . '</div></div></section>';
@@ -270,7 +290,7 @@ function mk_send_shell(string $main, array $values): void
         return;
     }
     echo mk_fill($template, $values + [
-        'lang' => 'id', 'path' => '', 'og_type' => 'website', 'og_image' => '', 'data' => '', 'page_key' => '', 'collect_url' => '',
+        'lang' => 'id', 'locale' => 'id_ID', 'path' => '', 'og_type' => 'website', 'og_image' => '', 'data' => '', 'page_key' => '', 'collect_url' => '',
         'preview' => '', 'preview_bar' => '', 'product' => '', 'nav_button' => '', 'menu' => '', 'main' => $main,
     ]);
 }
@@ -342,7 +362,7 @@ function mk_article_data(array $page, string $path, string $title, string $descr
         'author' => $author !== '' ? ['@type' => 'Person', 'name' => $author] : $publisher,
         'publisher' => $publisher,
         'mainEntityOfPage' => MK_ORIGIN . $path,
-        'inLanguage' => 'id-ID',
+        'inLanguage' => ($page['lang'] ?? '') === 'en' ? 'en' : 'id-ID',
     ]);
     $trail = ['@type' => 'BreadcrumbList', 'itemListElement' => [
         ['@type' => 'ListItem', 'position' => 1, 'name' => 'Beranda', 'item' => MK_ORIGIN . '/'],

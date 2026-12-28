@@ -5,7 +5,7 @@ DirectoryIndex index.html
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteRule ^(?:p|artikel|go)(?:/.*)?$ /marketing.php [L]
-    RewriteRule ^sitemap-pages\.xml$ /marketing.php [L]
+    RewriteRule ^(?:sitemap-pages\.xml|mk/site\.json)$ /marketing.php [L]
 </IfModule>
 
 <FilesMatch "^(whatsapp-config\.local\.php|whatsapp-config\.example\.php)$">

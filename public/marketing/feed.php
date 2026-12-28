@@ -11,6 +11,7 @@ const MK_KEEP_PAGE = 604800;      // 7 days
 const MK_FRESH_LINK = 300;
 const MK_KEEP_LINK = 2592000;     // 30 days
 const MK_PAUSE_WHEN_DOWN = 30;    // after a failed call nobody waits for Marketing for this long
+const MK_HURRY_WHEN_DOWN = 300;   // and for this long, somebody who can see a copy waits for one second at most
 const MK_MAX_BYTES = 4194304;
 
 /** null when the folder cannot be used. The pages then still work, but without a copy for bad times. */
@@ -65,7 +66,7 @@ function mk_sweep(string $dir): void
  * status: 200 with a body, 404 there is no such thing, 410 it was taken offline, 0 no usable answer.
  * no_answer: Marketing could not be reached at all, so asking again right away only makes visitors wait.
  */
-function mk_fetch(string $path): array
+function mk_fetch(string $path, int $seconds = MK_TIMEOUT_SECONDS): array
 {
     $nothing = ['status' => 0, 'body' => null, 'no_answer' => false];
     if (!mk_is_on()) return $nothing;
@@ -75,20 +76,25 @@ function mk_fetch(string $path): array
     }
 
     $curl = curl_init(mk_feed_base() . $path);
+    $body = '';
     curl_setopt_array($curl, [
-        CURLOPT_RETURNTRANSFER => true,
+        // No page is this large. PHP would run out of memory, and the visitor would not even see the copy.
+        // CURLOPT_MAXFILESIZE does not help: before curl 8.4 it only works when the answer names its size first.
+        CURLOPT_WRITEFUNCTION => static function ($curl, string $part) use (&$body): int {
+            $body .= $part;
+            return strlen($body) > MK_MAX_BYTES ? 0 : strlen($part);
+        },
         CURLOPT_FOLLOWLOCATION => false,
-        CURLOPT_CONNECTTIMEOUT => MK_TIMEOUT_SECONDS,
-        CURLOPT_TIMEOUT => MK_TIMEOUT_SECONDS,
-        CURLOPT_MAXFILESIZE => MK_MAX_BYTES,
+        CURLOPT_CONNECTTIMEOUT => $seconds,
+        CURLOPT_TIMEOUT => $seconds,
         CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: JenangGemi-Website/1.0'],
     ]);
-    $body = curl_exec($curl);
+    curl_exec($curl);
     $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     $problem = curl_error($curl);
     unset($curl);
 
-    $data = is_string($body) && strlen($body) <= MK_MAX_BYTES ? json_decode($body, true, 64) : null;
+    $data = strlen($body) <= MK_MAX_BYTES ? json_decode($body, true, 64) : null;
     if ($status === 200 && is_array($data) && ($data['ok'] ?? false) === true) return ['status' => 200, 'body' => $data];
     if ($status === 410) return ['status' => 410, 'body' => null];
     // A 404 only counts when Marketing itself says so. A broken deployment answers 404 with a web page.
@@ -98,18 +104,24 @@ function mk_fetch(string $path): array
     return ['no_answer' => $problem !== ''] + $nothing;
 }
 
-function mk_down_file(): ?string
+/** Two empty files remember when Marketing did not answer: `down` for the pause, and `hurry` when somebody waited for all 3 seconds. */
+function mk_down_file(string $name): ?string
 {
     $dir = mk_cache_dir();
-    return $dir === null ? null : $dir . '/down';
+    return $dir === null ? null : $dir . '/' . $name;
+}
+
+function mk_was_down(string $name, int $seconds): bool
+{
+    $file = mk_down_file($name);
+    if ($file === null) return false;
+    clearstatcache(true, $file);
+    return time() - (int) @filemtime($file) < $seconds;
 }
 
 function mk_is_paused(): bool
 {
-    $file = mk_down_file();
-    if ($file === null) return false;
-    clearstatcache(true, $file);
-    return time() - (int) @filemtime($file) < MK_PAUSE_WHEN_DOWN;
+    return mk_was_down('down', MK_PAUSE_WHEN_DOWN);
 }
 
 /**
@@ -118,8 +130,9 @@ function mk_is_paused(): bool
  * `from` is fresh, copy, old (Marketing is down) or none.
  *
  * $isGood checks the body, so that a wrong answer never replaces a good copy.
+ * $mayWait is false for something that is not worth waiting for. It then only comes from a copy.
  */
-function mk_ask(string $path, int $fresh, int $keep, callable $isGood): array
+function mk_ask(string $path, int $fresh, int $keep, callable $isGood, bool $mayWait = true): array
 {
     $file = mk_copy_file($path);
     $copy = mk_read_copy($file);
@@ -128,21 +141,27 @@ function mk_ask(string $path, int $fresh, int $keep, callable $isGood): array
     if ($copy !== null && $now < (int) $copy['check']) return $copy + ['from' => 'copy'];
 
     $old = $copy !== null ? ['from' => 'old'] + $copy : ['status' => 0, 'body' => null, 'from' => 'none'];
-    if (mk_is_paused()) return $old;
+    if (!$mayWait || mk_is_paused()) return $old;
 
     // Say first that somebody is asking. The others get the old copy at once and do not wait too.
     if ($copy !== null) mk_write_copy($file, ['check' => $now + MK_TIMEOUT_SECONDS + 2] + $copy);
 
-    $answer = mk_fetch($path);
+    // Marketing could just be slow, so once in a while somebody gives it the full time again.
+    $hurry = $copy !== null && mk_was_down('hurry', MK_HURRY_WHEN_DOWN);
+    $answer = mk_fetch($path, $hurry ? 1 : MK_TIMEOUT_SECONDS);
     if ($answer['status'] === 200 && !$isGood($answer['body'])) {
         error_log('Marketing: the answer for ' . strtok($path, '?') . ' does not have the agreed form.');
         $answer['status'] = 0;
     }
     if ($answer['status'] === 0) {
-        if (!empty($answer['no_answer']) && ($down = mk_down_file()) !== null) @touch($down);
+        if (!empty($answer['no_answer']) && $file !== null) {
+            @touch((string) mk_down_file('down'));
+            if (!$hurry) @touch((string) mk_down_file('hurry'));
+        }
         if ($copy !== null) mk_write_copy($file, ['check' => $now + MK_PAUSE_WHEN_DOWN] + $copy);
         return $old;
     }
+    if ($hurry) @unlink((string) mk_down_file('hurry'));
 
     $kept = ['status' => $answer['status'], 'body' => $answer['body'], 'at' => $now, 'check' => $now + $fresh];
     // Invented addresses are not kept. Otherwise anybody could fill the disk with them.
@@ -171,9 +190,9 @@ function mk_ask_page(string $kind, string $slug): array
     );
 }
 
-function mk_ask_list(string $kind): array
+function mk_ask_list(string $kind, bool $mayWait = true): array
 {
-    return mk_ask('/pages?kind=' . $kind, MK_FRESH_PAGE, MK_KEEP_PAGE, static fn (array $body): bool => is_array($body['pages'] ?? null));
+    return mk_ask('/pages?kind=' . $kind, MK_FRESH_PAGE, MK_KEEP_PAGE, static fn (array $body): bool => is_array($body['pages'] ?? null), $mayWait);
 }
 
 function mk_ask_link(string $code): array

@@ -131,9 +131,12 @@ const listItem = (page) => ({
   index: page.seo.index, published_at: page.published_at, updated_at: page.updated_at
 });
 
-/** mode: ok, error (500), html404 (a broken deployment), broken (half a JSON), wrong (other brand), slow (no answer in time) */
+/**
+ * mode: ok, error (500), html404 (a broken deployment), broken (half a JSON), wrong (other brand), huge (150 MB), slow (no answer in time)
+ * delay: a good answer that takes this many milliseconds
+ */
 export const startFakeMarketing = async (port = 0) => {
-  const fake = { mode: 'ok', calls: [], events: [], world: null, url: '' };
+  const fake = { mode: 'ok', delay: 0, calls: [], events: [], world: null, url: '' };
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://fake');
     const path = url.pathname.replace('/api/site/jenang-gemi', '');
@@ -151,10 +154,12 @@ export const startFakeMarketing = async (port = 0) => {
     for await (const chunk of request) body += chunk;
     fake.calls.push({ method: request.method, path: request.url, type: request.headers['content-type'] || '', origin: request.headers.origin || '', body });
 
+    if (fake.delay) await new Promise((resolve) => setTimeout(resolve, fake.delay));
     if (fake.mode === 'slow') { setTimeout(() => json(200, { ok: true }), 8000).unref(); return; }
     if (fake.mode === 'error') { json(500, { ok: false }); return; }
     if (fake.mode === 'html404') { response.writeHead(404, { 'Content-Type': 'text/html' }); response.end('<h1>Not Found</h1>'); return; }
     if (fake.mode === 'broken') { response.writeHead(200, { 'Content-Type': 'application/json' }); response.end('{"ok":true,"page":{"kind"'); return; }
+    if (fake.mode === 'huge') { json(200, { ok: true, page: { kind: 'landing', slug: 'sarapan-hangat', brand: 'jenang-gemi', title: 'x', html: 'x'.repeat(150e6) } }); return; }
 
     if (path === '/collect' && request.method === 'POST') {
       try { fake.events.push(...JSON.parse(body).events); } catch (_) { fake.events.push({ event: 'UNREADABLE', body }); }
@@ -181,7 +186,7 @@ export const startFakeMarketing = async (port = 0) => {
   });
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
   fake.url = `http://127.0.0.1:${server.address().port}`;
-  fake.restore = () => { fake.mode = 'ok'; fake.calls.length = 0; fake.events.length = 0; fake.world = makeWorld(fake.url); };
+  fake.restore = () => { fake.mode = 'ok'; fake.delay = 0; fake.calls.length = 0; fake.events.length = 0; fake.world = makeWorld(fake.url); };
   fake.restore();
   fake.close = () => { server.closeAllConnections(); return new Promise((resolve) => server.close(resolve)); };
   return fake;

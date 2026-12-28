@@ -42,8 +42,8 @@ export const writeSetting = async (site, content) => {
 
 export const startPhp = async (site, env = {}) => {
   const port = await freePort();
-  // A clean environment, so that no setting of this computer changes the result.
-  const php = spawn('php', ['-d', 'display_errors=0', '-d', `error_log=${join(site.folder, 'php-error.log')}`, '-S', `127.0.0.1:${port}`, '-t', site.web, join(ROOT, 'tests/router.php')], {
+  // A clean environment, so that no setting of this computer changes the result. A web host does not give PHP more memory than this.
+  const php = spawn('php', ['-d', 'memory_limit=128M', '-d', 'display_errors=0', '-d', `error_log=${join(site.folder, 'php-error.log')}`, '-S', `127.0.0.1:${port}`, '-t', site.web, join(ROOT, 'tests/router.php')], {
     env: { PATH: process.env.PATH, ...env },
     stdio: 'ignore'
   });
