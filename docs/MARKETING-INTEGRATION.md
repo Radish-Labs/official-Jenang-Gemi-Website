@@ -103,7 +103,7 @@ A buy button leads to the order form of its own product. When that product stand
 
 The sentence “Jenang Gemi bukan obat dan kami tidak mengklaim dapat menyembuhkan penyakit apa pun.” is at the bottom of every page and article. Authors cannot remove it.
 
-`public/marketing/clean.php` lets only the agreed tags, classes and addresses through. A new kind of block needs a change there.
+`public/marketing/clean.php` lets only the agreed tags, attributes and addresses through. A new kind of block needs a change there.
 
 ## Files
 
