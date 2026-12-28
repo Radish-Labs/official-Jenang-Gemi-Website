@@ -33,16 +33,22 @@ const makeStore = (broken = false) => {
   return { data, getItem: broken ? refuse : (key) => data.get(key) ?? null, setItem: broken ? refuse : (key, value) => { data.set(key, String(value)); } };
 };
 
-const newVisitor = ({ broken = false } = {}) => ({ local: makeStore(broken), session: makeStore(broken), orders: [], beacons: [] });
+const newVisitor = ({ broken = false } = {}) => ({ local: makeStore(broken), session: makeStore(broken), orders: [], beacons: [], asked: 0 });
 
 /** Opens one page like a browser does: a fresh copy of the scripts, but the same storage. */
-const openPage = async (visitor, address, { referrer = '', collect = '', page = '', preview = '', newTab = false, orderFails = false } = {}) => {
+const openPage = async (visitor, address, { referrer = '', collect = '', page = '', preview = '', newTab = false, orderFails = false, how = 'navigate', siteAnswer = null } = {}) => {
   if (newTab) visitor.session = makeStore();
   const url = new URL(address, 'https://jenanggemi.com');
-  globalThis.window = { location: url, localStorage: visitor.local, sessionStorage: visitor.session, crypto: globalThis.crypto };
+  const performance = { getEntriesByType: (type) => (type === 'navigation' ? [{ type: how }] : []) };
+  globalThis.window = { location: url, localStorage: visitor.local, sessionStorage: visitor.session, crypto: globalThis.crypto, performance };
   globalThis.document = { referrer, body: { dataset: { marketingCollect: collect, marketingPage: page, marketingPreview: preview } } };
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { sendBeacon: (to, body) => visitor.beacons.push({ to, ...JSON.parse(body) }) > 0 } });
   globalThis.fetch = async (to, options) => {
+    if (to === '/mk/site.json') {
+      visitor.asked += 1;
+      if (!siteAnswer) throw new TypeError('Failed to fetch');
+      return new Response(JSON.stringify(siteAnswer));
+    }
     visitor.orders.push({ to, headers: options.headers, body: JSON.parse(options.body) });
     return new Response(JSON.stringify(orderFails ? { error: 'closed' } : { ok: true, order: { order_id: 'JGWEB-20261201-000001' } }), { status: orderFails ? 503 : 201 });
   };
@@ -109,6 +115,25 @@ test('an advertisement with only utm fields changes no order before Marketing is
   assert.equal(attribution.link, '');
 });
 
+test('an advertisement with only utm fields keeps its order when analytics.php is blocked', async () => {
+  now = START;
+  const answerOf = async (address, options) => {
+    const visitor = newVisitor();
+    const page = await openPage(visitor, address, options);
+    // The answer comes long before anybody has filled in a name and an address.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const { attribution } = await page.order();
+    return { asked: visitor.asked, campaign: attribution?.campaign, events: eventsOf(visitor).map((event) => event.event) };
+  };
+  const advertisement = '/bubur.html?utm_source=facebook&utm_campaign=iklan-lama';
+  assert.deepEqual(await answerOf(advertisement, { siteAnswer: { ok: true, collect: COLLECT } }), { asked: 1, campaign: 'iklan-lama', events: ['visit', 'checkout'] });
+  assert.deepEqual(await answerOf(advertisement, { siteAnswer: { ok: false } }), { asked: 1, campaign: undefined, events: [] }, 'Marketing is off');
+  assert.deepEqual(await answerOf(advertisement), { asked: 1, campaign: undefined, events: [] }, 'no answer');
+  // Nobody else needs this request.
+  for (const address of ['/bubur.html', '/bubur.html?utm_source=facebook', '/bubur.html?mk=k7m2qd&utm_campaign=iklan']) assert.equal((await answerOf(address)).asked, 0, address);
+  assert.equal((await answerOf(advertisement, { collect: COLLECT })).asked, 0, 'the page has the address itself');
+});
+
 test('coming back directly or through a search changes nothing', async () => {
   now = START;
   const visitor = newVisitor();
@@ -134,6 +159,27 @@ test('the last campaign link wins and the first one is kept', async () => {
   assert.equal(attribution.at, START + 5 * DAY);
   assert.equal(attribution.first_link, 'k7m2qd');
   assert.equal(attribution.first_at, START);
+});
+
+test('reloading an old tab or going back to it is not another click', async () => {
+  for (const how of ['reload', 'back_forward']) {
+    now = START;
+    const visitor = newVisitor();
+    await openPage(visitor, '/?mk=k7m2qd');
+    const firstTab = visitor.session;
+    now = START + 25 * DAY;
+    const again = await openPage(visitor, '/?mk=k7m2qd', { how });
+    assert.equal((await again.order()).attribution.at, START, `${how}: the 30 days do not start again`);
+    await openPage(visitor, '/p/sarapan-hangat/?mk=w4wapp', { newTab: true });
+    now += DAY;
+    visitor.session = firstTab;
+    const page = await openPage(visitor, '/?mk=k7m2qd', { how });
+    assert.equal((await page.order()).attribution.link, 'w4wapp', `${how}: the last click wins`);
+    // The same link in a new tab, or pressed once more, is a click.
+    assert.equal((await (await openPage(visitor, '/?mk=k7m2qd')).order()).attribution.link, 'k7m2qd');
+    await openPage(visitor, '/?mk=w4wapp', { newTab: true });
+    assert.equal((await (await openPage(visitor, '/?mk=k7m2qd', { how, newTab: true })).order()).attribution.link, 'k7m2qd');
+  }
 });
 
 test('the credit ends after 30 days', async () => {
@@ -244,7 +290,23 @@ test('visit, product and cart count once, a checkout counts when an order number
   const { mark } = eventsOf(visitor)[0];
   assert.ok(mark.length >= 16);
   assert.deepEqual(eventsOf(visitor)[0], { event: 'visit', link: 'k7m2qd', page: 'landing/sarapan-hangat', brand: 'jenang-gemi', mark });
-  assert.deepEqual(eventsOf(visitor)[4], { event: 'checkout', link: 'k7m2qd', page: '', brand: 'jenang-gemi', mark });
+  assert.deepEqual(eventsOf(visitor)[4], { event: 'checkout', link: 'k7m2qd', page: 'landing/sarapan-hangat', brand: 'jenang-gemi', mark }, 'the landing page brought this order');
+});
+
+test('an order belongs to the landing page or article that was opened last in this tab', async () => {
+  now = START;
+  const visitor = newVisitor();
+  const open = (address, page = '') => openPage(visitor, address, { collect: COLLECT, page });
+  await open('/');
+  await open('/p/sarapan-hangat/', 'landing/sarapan-hangat');
+  (await open('/bubur.html')).reportMarketing('cart');
+  await open('/artikel/cara-membuat-bubur-lembut/', 'article/cara-membuat-bubur-lembut');
+  await (await open('/jamu.html')).order();
+  // Another campaign link starts a new visit, which knows nothing about the pages before.
+  await (await open('/bubur.html?mk=k7m2qd')).order();
+  assert.deepEqual(eventsOf(visitor).map((event) => [event.event, event.page]), [
+    ['visit', ''], ['cart', 'landing/sarapan-hangat'], ['checkout', 'article/cara-membuat-bubur-lembut'], ['visit', ''], ['checkout', '']
+  ]);
 });
 
 test('a failed order is not a checkout', async () => {
@@ -266,6 +328,29 @@ test('a new tab or another campaign link is a new visit', async () => {
   const visits = eventsOf(visitor);
   assert.deepEqual(visits.map((event) => [event.event, event.link]), [['visit', 'k7m2qd'], ['visit', 'w4wapp'], ['visit', 'w4wapp']]);
   assert.equal(new Set(visits.map((event) => event.mark)).size, 3, 'the marks cannot be connected');
+});
+
+test('an older tab that goes on is no second visit of the newer campaign', async () => {
+  now = START;
+  const visitor = newVisitor();
+  const options = { collect: COLLECT };
+  await openPage(visitor, '/?mk=k7m2qd', options);
+  const firstTab = visitor.session;
+  await openPage(visitor, '/?mk=w4wapp', { ...options, newTab: true });
+  visitor.session = firstTab;
+  const page = await openPage(visitor, '/bubur.html', options);
+  await page.order();
+  const events = eventsOf(visitor);
+  assert.deepEqual(events.map((event) => [event.event, event.link]), [['visit', 'k7m2qd'], ['visit', 'w4wapp'], ['checkout', 'w4wapp']]);
+  assert.equal(events[2].mark, events[0].mark, 'the order belongs to the visit of its tab');
+});
+
+test('without storage nothing is counted, because every page would look like a new visit', async () => {
+  now = START;
+  const visitor = newVisitor({ broken: true });
+  const page = await openPage(visitor, '/p/sarapan-hangat/?mk=k7m2qd', { collect: COLLECT, page: 'landing/sarapan-hangat' });
+  assert.equal((await page.order()).attribution.link, 'k7m2qd');
+  assert.equal(visitor.beacons.length, 0);
 });
 
 test('a preview is never counted', async () => {

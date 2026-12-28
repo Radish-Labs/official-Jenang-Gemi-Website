@@ -61,7 +61,10 @@ const readStore = (store, key) => {
 const writeStore = (store, key, value) => {
   try {
     window[store].setItem(key, JSON.stringify(value));
-  } catch (_) {}
+    return true;
+  } catch (_) {
+    return false;
+  }
 };
 
 const readAttribution = () => {
@@ -80,6 +83,29 @@ const referrerHost = () => {
   }
 };
 
+const randomId = () => (window.crypto?.randomUUID
+  ? window.crypto.randomUUID()
+  : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`);
+
+const linkId = (touch) => `${touch.link}|${touch.campaign}`;
+
+let openVisit = null;
+
+// One visit is one browser tab. It remembers its campaign links, and the landing page or article that was opened last.
+const currentVisit = () => {
+  const stored = readStore('sessionStorage', VISIT_KEY) || openVisit;
+  openVisit = typeof stored?.mark === 'string' && Array.isArray(stored.sent) && Array.isArray(stored.links)
+    ? stored
+    : { mark: randomId(), page: '', sent: [], links: [] };
+  return openVisit;
+};
+
+// Reloading a page, or going back to it, is not another click on its campaign link.
+const isReplay = (touch, visit) => {
+  const type = window.performance?.getEntriesByType?.('navigation')[0]?.type;
+  return (type === 'reload' || type === 'back_forward') && visit.links.includes(linkId(touch));
+};
+
 /** Call this when a page opens, before analytics starts. */
 export const captureAttribution = () => {
   try {
@@ -96,8 +122,15 @@ export const captureAttribution = () => {
       at: Date.now()
     });
     if (!touch) return;
+    const visit = currentVisit();
+    if (isReplay(touch, visit)) return;
     remembered = { last: touch, first: readAttribution()?.first || touch };
     writeStore('localStorage', TOUCH_KEY, remembered);
+    // Another campaign link in the same tab starts a new visit.
+    if (visit.links[visit.links.length - 1] !== linkId(touch)) {
+      openVisit = { mark: randomId(), page: '', sent: [], links: [...visit.links, linkId(touch)].slice(-20) };
+      writeStore('sessionStorage', VISIT_KEY, openVisit);
+    }
   } catch (_) {
     // A visitor must never notice a problem here.
   }
@@ -131,7 +164,7 @@ export const visitSource = () => {
 
 // ---- Counts for Marketing ----
 // Without an address nothing is ever sent. The address comes from a page that PHP rendered, or with the
-// answer of /analytics.php. Both only give it while MARKETING_URL is set on the server.
+// answer of /analytics.php or /mk/site.json. All of them only give it while MARKETING_URL is set on the server.
 
 let collectorUrl = '';
 let waiting = [];
@@ -139,30 +172,17 @@ let waiting = [];
 const marketingPage = () => document.body?.dataset.marketingPage || '';
 const isPreview = () => document.body?.dataset.marketingPreview === '1';
 
-const randomId = () => (window.crypto?.randomUUID
-  ? window.crypto.randomUUID()
-  : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`);
-
-let openVisit = null;
-
-// One visit is one browser tab. Another campaign link in the same tab starts a new visit.
-const currentVisit = () => {
-  const link = readAttribution()?.last.link || '';
-  const stored = readStore('sessionStorage', VISIT_KEY) || openVisit;
-  openVisit = stored && stored.link === link && typeof stored.mark === 'string' && Array.isArray(stored.sent)
-    ? stored
-    : { mark: randomId(), link, sent: [] };
-  return openVisit;
-};
-
 const send = (event) => {
   const visit = currentVisit();
   if (ONCE_PER_VISIT.includes(event)) {
     if (visit.sent.includes(event)) return;
     visit.sent.push(event);
-    writeStore('sessionStorage', VISIT_KEY, visit);
   }
-  const body = JSON.stringify({ events: [{ event, link: visit.link, page: marketingPage(), brand: BRAND, mark: visit.mark }] });
+  // Without storage nobody could tell a second page from a second visit, so nothing is counted.
+  if (!writeStore('sessionStorage', VISIT_KEY, visit)) return;
+  // A visit belongs to the page where it starts, everything after it to the landing page or article that brought the customer.
+  const page = event === 'visit' ? marketingPage() : visit.page;
+  const body = JSON.stringify({ events: [{ event, link: readAttribution()?.last.link || '', page, brand: BRAND, mark: visit.mark }] });
   if (navigator.sendBeacon?.(collectorUrl, body)) return;
   fetch(collectorUrl, { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true, body }).catch(() => {});
 };
@@ -194,8 +214,27 @@ export const readMarketingCollector = (response) => {
   setMarketingCollector(response?.headers?.get('X-Marketing-Collect'));
 };
 
+// An order with only utm fields has to know that Marketing is on (see orderAttribution). Ad blockers stop
+// /analytics.php and it can be slow, so for such a visitor this website is asked for the address itself too.
+const askForCollector = () => {
+  const stored = readAttribution();
+  if (collectorUrl || isPreview() || !stored || stored.last.link || stored.first.link) return;
+  fetch('/mk/site.json', { headers: { Accept: 'application/json' }, credentials: 'omit', priority: 'low' })
+    .then((response) => (response.ok ? response.json() : {}))
+    .then((site) => setMarketingCollector(site.collect))
+    .catch(() => {});
+};
+
 /** Call this right after captureAttribution. */
 export const startMarketingVisit = () => {
-  setMarketingCollector(document.body?.dataset.marketingCollect);
-  reportMarketing('visit');
+  try {
+    if (marketingPage() && !isPreview()) {
+      const visit = currentVisit();
+      visit.page = marketingPage();
+      writeStore('sessionStorage', VISIT_KEY, visit);
+    }
+    setMarketingCollector(document.body?.dataset.marketingCollect);
+    reportMarketing('visit');
+    askForCollector();
+  } catch (_) {}
 };
