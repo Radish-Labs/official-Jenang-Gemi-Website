@@ -24,7 +24,7 @@ $profilesJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-profiles
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
     <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($adminCssVersion ?: '1'); ?>">
 </head>
-<body class="admin-body is-dashboard is-loading">
+<body class="admin-body is-dashboard is-loading<?php echo jg_admin_can_edit() ? '' : ' is-look-only'; ?>">
     <div class="admin-loader" data-admin-loader aria-live="polite">
         <div class="admin-loader-panel">
             <span class="admin-chip">Preparing Affiliate Profiles</span>
@@ -56,7 +56,7 @@ $profilesJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-profiles
                         <a class="admin-menu-item admin-link-btn" href="../affiliate-program/">Affiliate Program Dashboard</a>
                         <a class="admin-menu-item admin-link-btn" href="../affiliate-profiles/">Affiliate Profiles</a>
                         <button type="button" class="admin-menu-item" data-theme-toggle>Toggle Theme</button>
-                        <a class="admin-menu-item admin-link-btn" href="../logout/">Lock Dashboard</a>
+                        <a class="admin-menu-item admin-link-btn" href="../logout/"><?php echo jg_admin_leave_label(); ?></a>
                     </div>
                 </div>
             </div>

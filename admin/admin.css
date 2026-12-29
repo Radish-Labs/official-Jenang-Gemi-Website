@@ -1865,3 +1865,11 @@ button, input {
     grid-template-columns: 1fr;
   }
 }
+
+/* Somebody whose account may look at this, but not change it. The server refuses changes as well. */
+.is-look-only [data-ip-exclusion-form],
+.is-look-only [data-delete-exclusion],
+.is-look-only [data-open-affiliate-modal],
+.is-look-only [data-profile-form] .admin-affiliate-actions {
+  display: none !important;
+}

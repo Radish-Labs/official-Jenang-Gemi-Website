@@ -27,11 +27,10 @@ while (ob_get_level() > 0) {
 }
 ob_implicit_flush(true);
 
-$endpoint = 'https://jenanggemi.com/admin-live-state.php';
-$token = JG_ADMIN_CODE_HASH;
+$endpoint = jg_admin_site('/admin-live-state.php');
 $headers = [
     'Accept: application/json',
-    'X-JG-Admin-Token: ' . $token,
+    jg_admin_site_header(),
 ];
 
 $lastSequence = isset($_GET['last_sequence']) ? max(0, (int) $_GET['last_sequence']) : -1;

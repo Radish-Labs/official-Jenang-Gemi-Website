@@ -59,7 +59,7 @@ $isAuthenticated = jg_admin_is_authenticated();
             <div class="admin-topbar-actions">
                 <button type="button" class="admin-ghost-btn" data-theme-toggle aria-label="Toggle theme">Toggle Theme</button>
                 <button type="button" class="admin-ghost-btn" data-admin-refresh>Refresh</button>
-                <a class="admin-primary-btn admin-link-btn" href="./logout">Lock Dashboard</a>
+                <a class="admin-primary-btn admin-link-btn" href="./logout"><?php echo jg_admin_leave_label(); ?></a>
             </div>
         </header>
 

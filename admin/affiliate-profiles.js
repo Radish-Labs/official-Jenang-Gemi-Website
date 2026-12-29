@@ -101,6 +101,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ...options
     });
 
+    // The sign-in ended. Loading the page again leads to the sign-in and back.
+    if (response.status === 401) window.location.reload();
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new Error(payload.error || `HTTP ${response.status}`);
@@ -132,7 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <h4>${escapeHtml(affiliate.name || affiliate.code || 'Affiliate')}</h4>
             </div>
             <div class="admin-affiliate-actions">
-              <a class="admin-primary-btn admin-link-btn" href="../affiliate-profile/?code=${encodeURIComponent(affiliate.code || '')}">Edit Profile</a>
+              <a class="admin-primary-btn admin-link-btn" href="../affiliate-profile/?code=${encodeURIComponent(affiliate.code || '')}">${document.body.classList.contains('is-look-only') ? 'Open Profile' : 'Edit Profile'}</a>
             </div>
           </div>
           <div class="admin-affiliate-field">

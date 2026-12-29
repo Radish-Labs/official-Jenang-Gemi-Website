@@ -356,6 +356,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ...options
     });
 
+    // The sign-in ended. Loading the page again leads to the sign-in and back.
+    if (response.status === 401) window.location.reload();
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new Error(payload.error || `HTTP ${response.status}`);

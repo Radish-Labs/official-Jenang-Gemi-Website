@@ -30,7 +30,7 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/admin.js');
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
     <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($adminCssVersion ?: '1'); ?>">
 </head>
-<body class="admin-body<?php echo $isAuthenticated ? ' is-dashboard is-loading' : ' is-login'; ?>">
+<body class="admin-body<?php echo $isAuthenticated ? ' is-dashboard is-loading' . (jg_admin_can_edit() ? '' : ' is-look-only') : ' is-login'; ?>">
 <?php if (!$isAuthenticated): ?>
     <main class="admin-login-shell">
         <div class="admin-login-orb admin-login-orb-a"></div>
@@ -525,10 +525,14 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/admin.js');
 
                     <article class="admin-panel admin-settings-card">
                         <div class="admin-panel-head">
-                            <div><span class="admin-panel-kicker">Security</span><h3>Lock Dashboard</h3></div>
+                            <div><span class="admin-panel-kicker">Security</span><h3><?php echo JgStaffPass::person() === null ? 'Lock Dashboard' : 'Your account'; ?></h3></div>
                         </div>
+                        <?php if (JgStaffPass::person() === null): ?>
                         <p class="admin-settings-copy">End the current authenticated session and return to the access screen.</p>
-                        <a class="admin-primary-btn admin-link-btn" href="../logout/">Lock Dashboard</a>
+                        <?php else: ?>
+                        <p class="admin-settings-copy">Password, devices and what you may use: <a href="<?php echo htmlspecialchars(rtrim(jg_admin_setting('accounts_url') ?: 'https://admin.jenanggemi.com', '/') . '/accounts/', ENT_QUOTES, 'UTF-8'); ?>">open your account</a>. Signing out ends it on every dashboard in this browser.</p>
+                        <?php endif; ?>
+                        <a class="admin-primary-btn admin-link-btn" href="../logout/"><?php echo jg_admin_leave_label(); ?></a>
                     </article>
 
                     <article class="admin-panel admin-settings-card admin-settings-card-wide">

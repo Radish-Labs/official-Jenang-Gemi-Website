@@ -15,3 +15,7 @@ dist-ssr/
 *.sw?
 analytics-storage/
 public/analytics-data/*.json
+
+# Private settings, and what the staff login remembers
+config.runtime.php
+data/staff-login.php*

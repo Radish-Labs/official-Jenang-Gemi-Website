@@ -2,17 +2,17 @@
 declare(strict_types=1);
 
 require dirname(__DIR__, 2) . '/auth.php';
-jg_admin_require_auth_json();
+if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET') jg_admin_require_auth_json();
+else jg_admin_require_edit_json();
 
 header('Content-Type: application/json; charset=utf-8');
 
-$endpoint = 'https://jenanggemi.com/admin-affiliates.php';
-$token = JG_ADMIN_CODE_HASH;
+$endpoint = jg_admin_site('/admin-affiliates.php');
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $headers = [
     'Accept: application/json',
     'Content-Type: application/json',
-    'X-JG-Admin-Token: ' . $token,
+    jg_admin_site_header(),
 ];
 $requestBody = file_get_contents('php://input') ?: '';
 
@@ -59,5 +59,6 @@ if ($responseBody === false || $statusCode === 0) {
     exit;
 }
 
-http_response_code($statusCode);
+// "Unauthorized" of the other server is not the sign-in of this person.
+http_response_code($statusCode === 401 ? 502 : $statusCode);
 echo $responseBody;

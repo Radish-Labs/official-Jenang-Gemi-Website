@@ -2,7 +2,8 @@
 declare(strict_types=1);
 
 require dirname(__DIR__, 2) . '/auth.php';
-jg_admin_require_auth_json();
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') jg_admin_require_auth_json();
+else jg_admin_require_edit_json();
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
@@ -17,16 +18,15 @@ if (!in_array($action, $allowedActions, true)) {
     exit;
 }
 
-$endpoint = 'https://jenanggemi.com/admin-analytics-api.php?action=' . rawurlencode($action);
+$endpoint = jg_admin_site('/admin-analytics-api.php?action=') . rawurlencode($action);
 $cacheBust = (string) ($_GET['_ts'] ?? '');
 if ($cacheBust !== '') {
     $endpoint .= '&_ts=' . rawurlencode($cacheBust);
 }
-$token = JG_ADMIN_CODE_HASH;
 
 $headers = [
     'Accept: application/json',
-    'X-JG-Admin-Token: ' . $token,
+    jg_admin_site_header(),
 ];
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -71,7 +71,7 @@ if (function_exists('curl_init')) {
 }
 
 if ($responseBody === false || $statusCode >= 400 || $statusCode === 0) {
-    http_response_code($statusCode >= 400 ? $statusCode : 502);
+    http_response_code($statusCode >= 400 && $statusCode !== 401 ? $statusCode : 502);
     echo json_encode([
         'error' => 'Unable to fetch settings from primary site.',
         'upstream_status' => $statusCode,

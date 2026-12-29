@@ -15,7 +15,7 @@ $recentLimit = max(15, min(300, (int) ($_GET['recent_limit'] ?? 180)));
 $dataset = (string) ($_GET['dataset'] ?? 'landing');
 $affiliateCode = (string) ($_GET['affiliate_code'] ?? '');
 $cacheBust = (string) ($_GET['_ts'] ?? '');
-$endpoint = 'https://jenanggemi.com/admin-analytics-api.php?timeframe=' . rawurlencode($timeframe);
+$endpoint = jg_admin_site('/admin-analytics-api.php?timeframe=') . rawurlencode($timeframe);
 if ($timezone !== '') {
     $endpoint .= '&timezone=' . rawurlencode($timezone);
 }
@@ -27,11 +27,10 @@ if ($affiliateCode !== '') {
 if ($cacheBust !== '') {
     $endpoint .= '&_ts=' . rawurlencode($cacheBust);
 }
-$token = JG_ADMIN_CODE_HASH;
 
 $headers = [
     'Accept: application/json',
-    'X-JG-Admin-Token: ' . $token,
+    jg_admin_site_header(),
 ];
 
 $responseBody = false;

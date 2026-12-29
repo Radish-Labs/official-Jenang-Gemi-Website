@@ -2,17 +2,12 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/analytics-bootstrap.php';
+require_once __DIR__ . '/admin-access.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
 $expectedToken = 'ba7e42d060466c149e331452cc58339e64b62a3b61ed953e90f3ec274495f59d';
-$providedToken = (string) ($_SERVER['HTTP_X_JG_ADMIN_TOKEN'] ?? '');
-
-if (!hash_equals($expectedToken, $providedToken)) {
-    http_response_code(401);
-    echo json_encode(['error' => 'Unauthorized'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-    exit;
-}
+jg_website_admin_require($expectedToken, ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET');
 
 $action = strtolower(trim((string) ($_GET['action'] ?? '')));
 if ($action !== '') {
